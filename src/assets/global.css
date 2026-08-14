@@ -37,9 +37,6 @@
   --sidebar-accent-foreground: hsl(205 25% 13%);
   --sidebar-border: hsl(206 35% 87%);
   --sidebar-ring: hsl(158 100% 31%);
-  --gradient-from: hsl(151 81% 90%);
-  --gradient-via: hsl(174 83% 95%);
-  --gradient-to: hsl(188 100% 89%);
 }
 
 .dark {
@@ -75,14 +72,9 @@
   --sidebar-accent-foreground: hsl(213 18% 90%);
   --sidebar-border: hsl(215 15% 16%);
   --sidebar-ring: hsl(169 37% 52%);
-  --gradient-from: hsl(217 41% 9%);
-  --gradient-via: hsl(197 80% 8%);
-  --gradient-to: hsl(178 57% 8%);
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -120,18 +112,20 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --color-gradient-from: var(--gradient-from);
-  --color-gradient-via: var(--gradient-via);
-  --color-gradient-to: var(--gradient-to);
-
   --color-glass-bg: var(--glass-bg);
   --color-glass-border: var(--glass-border);
 
   /* Safe Area Insets */
-  --safe-area-top: env(safe-area-inset-top, 0px);
-  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-area-left: env(safe-area-inset-left, 0px);
-  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-area-bottom: var(
+    --safe-area-inset-bottom,
+    env(safe-area-inset-bottom, 0px)
+  );
+  --safe-area-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-area-right: var(
+    --safe-area-inset-right,
+    env(safe-area-inset-right, 0px)
+  );
   --tab-bar-base-height: 56px;
   --tab-bar-safe-height: calc(
     var(--tab-bar-base-height) + var(--safe-area-bottom)
@@ -140,10 +134,8 @@
   --now-playing-safe-height: calc(
     var(--now-playing-base-height) + var(--safe-area-bottom)
   );
-  --bottom-stack-gap: 8px;
   --bottom-stack-height: calc(
-    var(--tab-bar-safe-height) + var(--now-playing-base-height) +
-      var(--bottom-stack-gap)
+    var(--tab-bar-safe-height) + var(--now-playing-base-height)
   );
 }
 
@@ -177,6 +169,9 @@
   }
   .h-safe-bottom {
     height: var(--safe-area-bottom);
+  }
+  .pb-bottom-stack {
+    padding-bottom: var(--bottom-stack-height);
   }
 }
 

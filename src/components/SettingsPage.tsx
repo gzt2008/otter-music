@@ -7,6 +7,7 @@ import { QualitySelect } from "./settings/QualitySelect";
 import { AggregatedSourceSelect } from "./settings/AggregatedSourceSelect";
 import { SyncConfig } from "./settings/SyncConfig";
 import { NeteaseLogin } from "./settings/NeteaseLogin";
+import { QqMusicLogin } from "./settings/QqMusicLogin";
 import { ApiUrlConfig } from "./settings/ApiUrlConfig";
 import {
   useMusicStore,
@@ -23,8 +24,10 @@ import {
   Tag,
   Database,
   Shield,
+  Bell,
 } from "lucide-react";
 import { Switch } from "./ui/switch";
+import { useAppStore } from "@/store/app-store";
 import {
   Select,
   SelectContent,
@@ -42,6 +45,7 @@ import { PlaybackSpeedSetting } from "./settings/PlaybackSpeedSetting";
 import { AutoMatchSuffixSetting } from "./settings/AutoMatchSuffixSetting";
 import { AutoMatchSetting } from "./settings/AutoMatchSetting";
 import { DataBackup } from "./settings/DataBackup";
+import { WebDavBackup } from "./settings/WebDavBackup";
 import { useState } from "react";
 
 interface SettingsPageProps {
@@ -68,6 +72,7 @@ function SettingsSection({
 export function SettingsPage({ onBack }: SettingsPageProps) {
   const navigate = useNavigate();
   const [dataBackupOpen, setDataBackupOpen] = useState(false);
+  const { enableUpdateNotify, setEnableUpdateNotify } = useAppStore();
   const {
     volume,
     setVolume,
@@ -98,7 +103,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 
   return (
     <PageLayout title="系统设置" onBack={onBack}>
-      <div className="flex-1 p-4 md:p-6 pb-28 overflow-y-auto max-w-3xl mx-auto">
+      <div className="flex-1 p-4 md:p-6 pb-bottom-stack overflow-y-auto max-w-3xl mx-auto">
         <SettingsSection title="常用设置">
           <AggregatedSourceSelect />
           <SettingItem
@@ -168,6 +173,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 
         <SettingsSection title="账号数据">
           <NeteaseLogin />
+          <QqMusicLogin />
           <SyncConfig />
           <SettingItem
             icon={Database}
@@ -216,9 +222,21 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
           />
           <AutoMatchSetting />
           <StreamCacheSetting />
+          <WebDavBackup />
         </SettingsSection>
 
         <SettingsSection title="关于系统">
+          <SettingItem
+            icon={Bell}
+            title="更新提醒"
+            subtitle="启动时自动检查新版本"
+            action={
+              <Switch
+                checked={enableUpdateNotify}
+                onCheckedChange={setEnableUpdateNotify}
+              />
+            }
+          />
           <UpdateCheck />
           <IssueLogs />
         </SettingsSection>

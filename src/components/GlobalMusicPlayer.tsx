@@ -9,6 +9,7 @@ import { useMediaSessionIntegration } from "@/hooks/useMediaSessionIntegration";
 import { useAudioEventHandlers } from "@/hooks/useAudioEventHandlers";
 import { useAudioTrackLoader } from "@/hooks/useAudioTrackLoader";
 import { useSleepTimer } from "@/hooks/useSleepTimer";
+import { useAudioPreloader } from "@/hooks/useAudioPreloader";
 
 interface GlobalMusicPlayerProps {
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -32,6 +33,7 @@ export function GlobalMusicPlayer({ audioRef }: GlobalMusicPlayerProps) {
   useAudioPlaybackControl(audioRef, isSwitchingTrackRef);
   useAudioEventHandlers(audioRef, isSwitchingTrackRef, hasRecordedRef);
   useMediaSessionIntegration(audioRef, coverUrl);
+  useAudioPreloader(audioRef);
 
   return (
     <audio

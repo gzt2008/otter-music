@@ -16,7 +16,10 @@ import {
   TrashRoute,
   PodcastDetailRoute,
   BilibiliCollectionDetailRoute,
+  BilibiliArtistDetailRoute,
   AlistBrowserRoute,
+  BillboardChartRoute,
+  AwardsChartRoute,
 } from "@/routes/RouteWrappers";
 import { RouteErrorPage } from "@/components/RouteErrorPage";
 import { PageLoader } from "@/components/PageLoader";
@@ -80,6 +83,18 @@ export const router = createBrowserRouter([
       {
         path: "bilibili-collection/:id",
         element: <BilibiliCollectionDetailRoute />,
+      },
+      {
+        path: "bilibili-artist/:id",
+        element: <BilibiliArtistDetailRoute />,
+      },
+      {
+        path: "billboard/:chartId",
+        element: <BillboardChartRoute />,
+      },
+      {
+        path: "awards/:awardId",
+        element: <AwardsChartRoute />,
       },
       {
         path: "queue",

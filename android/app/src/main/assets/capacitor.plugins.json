@@ -20,6 +20,14 @@
     "classpath": "com.capacitorjs.plugins.network.NetworkPlugin"
   },
   {
+    "pkg": "@capacitor/screen-orientation",
+    "classpath": "com.capacitorjs.plugins.screenorientation.ScreenOrientationPlugin"
+  },
+  {
+    "pkg": "@capacitor/status-bar",
+    "classpath": "com.capacitorjs.plugins.statusbar.StatusBarPlugin"
+  },
+  {
     "pkg": "@jofr/capacitor-media-session",
     "classpath": "io.github.jofr.capacitor.mediasessionplugin.MediaSessionPlugin"
   }

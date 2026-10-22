@@ -31,6 +31,8 @@ interface PlayerQueueDrawerProps {
   onRemove: (track: MusicTrack) => void;
   onPlayTrack?: (track: MusicTrack) => void;
   onOpenChange?: (open: boolean) => void;
+  /** 弹出方向：默认底部弹出，横屏沉浸模式使用右端侧边栏 */
+  direction?: "bottom" | "right";
   trigger: React.ReactNode;
   compact?: boolean;
 }
@@ -146,6 +148,7 @@ export function PlayerQueueDrawer({
   onRemove,
   onPlayTrack,
   onOpenChange,
+  direction = "bottom",
   trigger,
   compact,
 }: PlayerQueueDrawerProps) {
@@ -199,14 +202,21 @@ export function PlayerQueueDrawer({
 
   return (
     <>
-      <Drawer open={open} onOpenChange={setOpen} compact={compact}>
+      <Drawer
+        open={open}
+        onOpenChange={setOpen}
+        compact={compact}
+        direction={direction}
+      >
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent
           className={cn(
             "gap-0 outline-none",
-            compact
-              ? "h-[80vh] rounded-lg"
-              : "h-[75vh] max-h-[75vh] rounded-t-3xl"
+            direction === "right"
+              ? "h-full max-h-full w-[min(24rem,80vw)] rounded-l-3xl"
+              : compact
+                ? "h-[80vh] rounded-lg"
+                : "h-[75vh] max-h-[75vh] rounded-t-3xl"
           )}
           onClick={(e) => e.stopPropagation()}
         >

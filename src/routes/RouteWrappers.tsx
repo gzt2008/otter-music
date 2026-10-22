@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useMusicStore } from "@/store/music-store";
 import { useHistoryStore } from "@/store/history-store";
 import { usePlayHelper } from "@/hooks/usePlayHelper";
@@ -59,9 +59,24 @@ const BilibiliCollectionDetail = lazy(() =>
     default: m.BilibiliCollectionDetail,
   }))
 );
+const BilibiliArtistDetail = lazy(() =>
+  import("@/components/BilibiliArtistDetail").then((m) => ({
+    default: m.BilibiliArtistDetail,
+  }))
+);
 const AlistBrowser = lazy(() =>
   import("@/components/PlaylistMarket/Alist/AlistBrowser").then((m) => ({
     default: m.AlistBrowser,
+  }))
+);
+const BillboardChart = lazy(() =>
+  import("@/components/BillboardChart").then((m) => ({
+    default: m.BillboardChart,
+  }))
+);
+const AwardsChart = lazy(() =>
+  import("@/components/AwardsChart").then((m) => ({
+    default: m.AwardsChart,
   }))
 );
 
@@ -290,7 +305,9 @@ export const PodcastDetailRoute = withSuspense(() => {
   const { currentTrackId, isPlaying } = usePlaybackState();
 
   return (
+    // key 绑定播客 id：切换播客时重新挂载，重置分页、搜索等内部状态
     <PodcastDetailPage
+      key={id ?? "none"}
       id={id || null}
       onBack={() => navigate(-1)}
       onPlay={(track, list) => handlePlay(track, list, "podcast")}
@@ -317,6 +334,23 @@ export const BilibiliCollectionDetailRoute = withSuspense(() => {
   );
 });
 
+export const BilibiliArtistDetailRoute = withSuspense(() => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { handlePlay } = usePlayHelper();
+  const { currentTrackId, isPlaying } = usePlaybackState();
+
+  return (
+    <BilibiliArtistDetail
+      id={id || null}
+      onBack={() => navigate(-1)}
+      onPlay={(track, list) => handlePlay(track, list, "bilibili_artist")}
+      currentTrackId={currentTrackId}
+      isPlaying={isPlaying}
+    />
+  );
+});
+
 export const AlistBrowserRoute = withSuspense(() => {
   const { serverId } = useParams<{ serverId: string }>();
   const navigate = useNavigate();
@@ -332,4 +366,30 @@ export const AlistBrowserRoute = withSuspense(() => {
       isPlaying={isPlaying}
     />
   );
+});
+
+export const BillboardChartRoute = withSuspense(() => {
+  const { chartId } = useParams<{ chartId: string }>();
+  const [searchParams] = useSearchParams();
+  const date = searchParams.get("date") ?? undefined;
+  const { currentTrackId, isPlaying } = usePlaybackState();
+
+  return (
+    <BillboardChart
+      chartId={chartId ?? ""}
+      date={date}
+      currentTrackId={currentTrackId}
+      isPlaying={isPlaying}
+    />
+  );
+});
+
+export const AwardsChartRoute = withSuspense(() => {
+  const { awardId } = useParams<{ awardId: string }>();
+  const [searchParams] = useSearchParams();
+  const yearParam = Number(searchParams.get("year"));
+  const year =
+    Number.isInteger(yearParam) && yearParam > 0 ? yearParam : undefined;
+
+  return <AwardsChart awardId={awardId ?? ""} year={year} />;
 });

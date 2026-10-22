@@ -20,14 +20,18 @@ export function MusicLayout({
   className,
   isTab = true,
 }: MusicLayoutProps) {
+  // 桌面端不渲染 Tab Bar，据此判断布局形态
   const isDesktop = !tabBar;
 
   return (
     <div
       className={cn(
         "relative flex flex-col flex-1 min-w-0 h-dvh overflow-hidden bg-background",
-        isTab && "pt-safe pt-11",
-        isDesktop && "pt-0",
+        isDesktop
+          ? "pt-0"
+          : isTab
+            ? "pt-[var(--tab-bar-top-offset)]"
+            : "pt-safe",
         className
       )}
     >
@@ -36,7 +40,9 @@ export function MusicLayout({
 
       {/* Main Content */}
       <div className="flex-1 min-h-0 relative">
-        <div className={cn("h-full")}>{children}</div>
+        <div className={cn("h-full overflow-auto scrollbar-hide")}>
+          {children}
+        </div>
         {/* Desktop: floating bottom player (absolute to enable backdrop-blur over content) */}
         {!hidePlayer && isDesktop && (
           <div className="absolute bottom-2 left-2 right-2 z-50">
@@ -49,7 +55,12 @@ export function MusicLayout({
 
       {/* Now Playing Bar (mobile) */}
       {!hidePlayer && !isDesktop && (
-        <div className="flex-none z-50 transition-all duration-300 absolute left-0 right-0 bottom-(--now-playing-safe-height)">
+        <div
+          className={cn(
+            "flex-none z-50 absolute left-0 right-0 transition-all duration-300",
+            isTab ? "bottom-(--now-playing-safe-height)" : "bottom-0"
+          )}
+        >
           {player}
         </div>
       )}

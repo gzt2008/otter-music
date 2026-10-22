@@ -1,7 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { WaveformCanvas } from "@/components/WaveformCanvas";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ import {
   Pause,
   SquareArrowOutUpRight,
   ClockFading,
+  Maximize2,
   X,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,11 +47,14 @@ import { useShallow } from "zustand/react/shallow";
 import toast from "react-hot-toast";
 import { useCoverColors } from "@/hooks/useCoverColors";
 import { useConfirm } from "@/hooks/useConfirm";
+import { useLandscapeMode } from "@/hooks/useLandscapeMode";
+import { LandscapePlayer } from "@/components/LandscapePlayer";
 import {
-  pickBestColor,
+  rgbToHsl,
   createBackgroundColor,
   createLiquidGlassColors,
   createOrbColor,
+  type HSL,
 } from "@/lib/utils/color";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
@@ -328,6 +332,12 @@ export function FullScreenPlayer({
   onClose,
 }: FullScreenPlayerProps) {
   const isMounted = useMounted();
+  /** 横屏沉浸模式：手动进入后锁定横屏，由独立的 LandscapePlayer 渲染 */
+  const {
+    isLandscapeMode,
+    enter: enterLandscapeMode,
+    exit: exitLandscapeMode,
+  } = useLandscapeMode(isFullScreen);
   const {
     showLyrics,
     setShowLyrics,
@@ -365,6 +375,8 @@ export function FullScreenPlayer({
     toggleRepeat,
     toggleShuffle,
     coverUrl,
+    coverSize,
+    coverRadius,
   } = useMusicStore(
     useShallow((state) => ({
       queue: state.queue,
@@ -388,25 +400,40 @@ export function FullScreenPlayer({
       toggleRepeat: state.toggleRepeat,
       toggleShuffle: state.toggleShuffle,
       coverUrl: state.coverUrl,
+      coverSize: state.coverSize,
+      coverRadius: state.coverRadius,
     }))
   );
 
   const currentTrack = queue[currentIndex] || null;
+
+  const [isCoverPreviewOpen, setIsCoverPreviewOpen] = useState(false);
+
+  /** 封面长按 → 打开图片预览（无封面时提示） */
+  const handleCoverLongPress = () => {
+    if (!coverUrl) {
+      toast.error("暂无封面");
+      return;
+    }
+    setIsCoverPreviewOpen(true);
+  };
 
   const {
     handleShare,
     handleToggleLike,
     isCurrentTrackFavorite,
     trackInfoPressHandlers,
-  } = usePlayerActions(currentTrack, currentAudioUrl);
+    coverPressHandlers,
+  } = usePlayerActions(currentTrack, currentAudioUrl, handleCoverLongPress);
 
-  const { swatches } = useCoverColors(coverUrl);
+  // 封面取色：汽水算法返回 top/bottom 渐变基色与 dominant 主色
+  const { colors } = useCoverColors(coverUrl);
 
-  // 原始主色 — 用于液体玻璃渐变（高饱和、中亮度）
-  const dominantColor = useMemo(() => {
-    if (!swatches) return null;
-    return pickBestColor(swatches);
-  }, [swatches]);
+  // 原始主色（HSL）— 用于液体玻璃渐变（高饱和、中亮度）
+  const dominantColor = useMemo<HSL | null>(() => {
+    if (!colors) return null;
+    return rgbToHsl(colors.dominant);
+  }, [colors]);
 
   // 暗化后的背景色 — 用于封面投影、光晕等暗色效果
   const hslColor = useMemo(() => {
@@ -632,7 +659,15 @@ export function FullScreenPlayer({
   const coverSection = (
     <div
       className="flex-1 flex flex-col items-center justify-center w-full px-2 relative z-10 overflow-hidden"
-      onClick={isMobile ? () => setShowLyrics(!showLyrics) : undefined}
+      onClick={
+        isMobile
+          ? () => {
+              // 封面预览打开期间不切换歌词，避免长按后的 click 冒泡到这里
+              if (isCoverPreviewOpen) return;
+              setShowLyrics(!showLyrics);
+            }
+          : undefined
+      }
       style={isMobile ? { cursor: "pointer" } : undefined}
     >
       {showLyrics ? (
@@ -642,10 +677,16 @@ export function FullScreenPlayer({
       ) : (
         <div
           className={cn(
-            "relative flex items-center justify-center",
-            isMobile ? "aspect-square" : "w-64 max-w-[280px] aspect-square"
+            "relative flex items-center justify-center aspect-square",
+            isMobile ? "" : "w-64 max-w-[280px]"
           )}
-          style={isMobile ? { height: "min(100%, 288px)" } : undefined}
+          style={{
+            // 封面尺寸跟随设置，移动端以视口宽高为上限避免溢出
+            width: isMobile
+              ? `min(${coverSize}px, calc(100vw - 32px), 62svh)`
+              : undefined,
+            maxWidth: "100%",
+          }}
         >
           {/* 黑胶唱片旋转环 — 改进纹理细节 */}
           <div
@@ -673,11 +714,14 @@ export function FullScreenPlayer({
 
           {/* 封面主体 — 液体质感 */}
           <div
+            {...coverPressHandlers}
+            title="长按预览图片"
             className={cn(
-              "relative aspect-square overflow-hidden rounded-[2rem] transition-all duration-700",
+              "relative aspect-square overflow-hidden transition-all duration-700",
               isPlaying ? "scale-100 animate-cover-breathe" : "scale-[0.92]"
             )}
             style={{
+              borderRadius: coverRadius,
               boxShadow: hslColor
                 ? `0 35px 70px -15px hsla(${hslColor[0]}, ${hslColor[1]}%, ${Math.max(0, hslColor[2] - 25)}%, 0.55),
                    0 0 100px -25px hsla(${hslColor[0]}, ${hslColor[1]}%, ${hslColor[2]}%, 0.2),
@@ -695,6 +739,8 @@ export function FullScreenPlayer({
               alt={currentTrack?.name}
               className="h-full w-full object-cover dark select-none touch-none"
               iconClassName="h-16 w-16 text-white/30"
+              previewOpen={isCoverPreviewOpen}
+              onPreviewOpenChange={setIsCoverPreviewOpen}
             />
             {/* 顶部高光 — 更自然的弧形反光 */}
             <div className="absolute inset-0 bg-gradient-to-b from-white/[0.1] via-white/[0.02] to-transparent pointer-events-none" />
@@ -757,6 +803,21 @@ export function FullScreenPlayer({
           mode={fullScreenBackgroundMode}
           _isPlaying={isPlaying}
         />
+        {/* 横屏沉浸模式：独立组件，覆盖于普通布局之上 */}
+        {isLandscapeMode && (
+          <LandscapePlayer
+            background={
+              <BackgroundLayer
+                dominantColor={dominantColor}
+                hslColor={hslColor}
+                coverUrl={coverUrl}
+                mode={fullScreenBackgroundMode}
+                _isPlaying={isPlaying}
+              />
+            }
+            onExit={exitLandscapeMode}
+          />
+        )}
         <header className="shrink-0 flex items-center justify-between px-6 pt-[calc(1rem+var(--safe-area-top))] pb-6 relative z-10">
           <Button
             variant="ghost"
@@ -774,14 +835,27 @@ export function FullScreenPlayer({
           >
             {getQualityShortLabel(quality)}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-12 w-12 text-white/40 hover:bg-white/[0.08] hover:text-white transition-all duration-300 hover:scale-110 active:scale-90"
-            onClick={handleShare}
-          >
-            <SquareArrowOutUpRight className="h-5 w-5" />
-          </Button>
+          {showLyrics ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-12 w-12 text-white/40 hover:bg-white/[0.08] hover:text-white transition-all duration-300 hover:scale-110 active:scale-90"
+              onClick={enterLandscapeMode}
+              aria-label="横屏沉浸播放"
+              title="横屏沉浸播放"
+            >
+              <Maximize2 className="h-5 w-5" />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-12 w-12 text-white/40 hover:bg-white/[0.08] hover:text-white transition-all duration-300 hover:scale-110 active:scale-90"
+              onClick={handleShare}
+            >
+              <SquareArrowOutUpRight className="h-5 w-5" />
+            </Button>
+          )}
         </header>
         {coverSection}
         {/* 音频波形可视化 */}

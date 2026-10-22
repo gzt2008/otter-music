@@ -10,6 +10,9 @@ import { useAudioEventHandlers } from "@/hooks/useAudioEventHandlers";
 import { useAudioTrackLoader } from "@/hooks/useAudioTrackLoader";
 import { useSleepTimer } from "@/hooks/useSleepTimer";
 import { useAudioPreloader } from "@/hooks/useAudioPreloader";
+import { useAudioRouteSafety } from "@/hooks/useAudioRouteSafety";
+import { useCarLyric } from "@/hooks/useCarLyric";
+import { useDesktopLyric } from "@/hooks/useDesktopLyric";
 
 interface GlobalMusicPlayerProps {
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -32,7 +35,10 @@ export function GlobalMusicPlayer({ audioRef }: GlobalMusicPlayerProps) {
   useAudioTrackLoader(audioRef, isSwitchingTrackRef, hasRecordedRef);
   useAudioPlaybackControl(audioRef, isSwitchingTrackRef);
   useAudioEventHandlers(audioRef, isSwitchingTrackRef, hasRecordedRef);
+  useAudioRouteSafety(audioRef);
   useMediaSessionIntegration(audioRef, coverUrl);
+  useCarLyric();
+  useDesktopLyric();
   useAudioPreloader(audioRef);
 
   return (

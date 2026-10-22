@@ -18,6 +18,7 @@ import type { MusicState } from "./types";
 
 export type { MusicState } from "./types";
 export type { FullScreenBackgroundMode } from "./ui-slice";
+export type { LyricAlign } from "./ui-slice";
 
 export const useMusicStore = create<MusicState>()(
   persist(
@@ -57,6 +58,7 @@ export const useMusicStore = create<MusicState>()(
         favorites: state.favorites.map(cleanTrack),
         playlists: state.playlists.map(cleanPlaylist),
         queue: state.queue.map(cleanTrack),
+        originalQueue: state.originalQueue.map(cleanTrack),
         currentIndex: state.currentIndex,
         volume: state.volume,
         isRepeat: state.isRepeat,
@@ -69,6 +71,8 @@ export const useMusicStore = create<MusicState>()(
         lastPlaylistCategory: state.lastPlaylistCategory,
         lastMineTab: state.lastMineTab,
         lastFeaturedTab: state.lastFeaturedTab,
+        lastBillboardGroup: state.lastBillboardGroup,
+        playlistCategoryOrder: state.playlistCategoryOrder,
         enableAutoMatch: state.enableAutoMatch,
         autoMatchFavorites: state.autoMatchFavorites,
         autoMatchPlaylists: state.autoMatchPlaylists,
@@ -76,7 +80,16 @@ export const useMusicStore = create<MusicState>()(
         bilibiliKeepOriginalMeta: state.bilibiliKeepOriginalMeta,
         bilibiliAutoMatchSuffix: state.bilibiliAutoMatchSuffix,
         fullScreenBackgroundMode: state.fullScreenBackgroundMode,
+        coverSize: state.coverSize,
+        coverRadius: state.coverRadius,
         showSourceBadge: state.showSourceBadge,
+        lyricAlign: state.lyricAlign,
+        lyricFontSize: state.lyricFontSize,
+        lyricOffset: state.lyricOffset,
+        carLyricEnabled: state.carLyricEnabled,
+        desktopLyricEnabled: state.desktopLyricEnabled,
+        desktopLyricFontSize: state.desktopLyricFontSize,
+        desktopLyricColor: state.desktopLyricColor,
         downloadQuality: state.downloadQuality,
         embedCover: state.embedCover,
         embedLyric: state.embedLyric,

@@ -141,7 +141,6 @@ export function PlaylistCategorySelector({
       <DrawerContent className="max-h-[85vh]">
         <DrawerHeader className="px-6 py-3 border-b border-border/10">
           <DrawerTitle className="text-base font-semibold tracking-tight">
-            {" "}
             歌单分类
           </DrawerTitle>
         </DrawerHeader>

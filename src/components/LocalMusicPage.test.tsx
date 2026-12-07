@@ -38,6 +38,8 @@ vi.mock("@/plugins/local-music", () => ({
     getExcludedFolders: vi.fn(),
     removeExcludedFolder: vi.fn(),
     pickExcludedDirectory: vi.fn(),
+    getScanFilterConfig: vi.fn(),
+    setScanFilterConfig: vi.fn(),
   },
 }));
 
@@ -189,6 +191,14 @@ describe("LocalMusicPage", () => {
       error: "cancelled",
     });
     vi.mocked(LocalMusicPlugin.removeExcludedFolder).mockResolvedValue({
+      success: true,
+    });
+    vi.mocked(LocalMusicPlugin.getScanFilterConfig).mockResolvedValue({
+      success: true,
+      minFileSizeKb: 1024,
+      excludedExtensions: [".m4s"],
+    });
+    vi.mocked(LocalMusicPlugin.setScanFilterConfig).mockResolvedValue({
       success: true,
     });
   });
@@ -447,5 +457,185 @@ describe("LocalMusicPage", () => {
     );
     expect(list?.textContent).toContain("B/D");
     expect(list?.textContent).not.toContain("A/C");
+  });
+
+  /* =========================
+     扫描过滤配置
+  ========================= */
+
+  it("loads scan filter config when drawer opens", async () => {
+    vi.mocked(LocalMusicPlugin.getScanFilterConfig).mockResolvedValue({
+      success: true,
+      minFileSizeKb: 2048,
+      excludedExtensions: [".m4s", ".ogg"],
+    });
+
+    renderPage();
+    await flushReact();
+
+    expect(LocalMusicPlugin.getScanFilterConfig).not.toHaveBeenCalled();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    expect(LocalMusicPlugin.getScanFilterConfig).toHaveBeenCalledTimes(1);
+    expect(
+      container?.querySelector("[data-testid='scan-filter-summary']")
+        ?.textContent
+    ).toContain("≥ 2 MB");
+  });
+
+  /** 模拟受控输入框输入（绕过 React 对 value 的追踪） */
+  function typeInto(input: HTMLInputElement, value: string) {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  it("persists min file size preset changes", async () => {
+    renderPage();
+    await flushReact();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>("[data-testid='min-size-2048']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(LocalMusicPlugin.setScanFilterConfig).toHaveBeenCalledWith({
+      minFileSizeKb: 2048,
+      excludedExtensions: [".m4s"],
+    });
+  });
+
+  it("persists custom min size typed in MB", async () => {
+    renderPage();
+    await flushReact();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>("[data-testid='min-size-custom']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await flushReact();
+
+    const input = container?.querySelector<HTMLInputElement>(
+      "[data-testid='min-size-custom-input']"
+    );
+    expect(input).toBeTruthy();
+
+    await act(async () => {
+      typeInto(input!, "5");
+    });
+
+    expect(LocalMusicPlugin.setScanFilterConfig).toHaveBeenLastCalledWith({
+      minFileSizeKb: 5120,
+      excludedExtensions: [".m4s"],
+    });
+  });
+
+  it("adds a typed excluded extension and rejects unsupported ones", async () => {
+    renderPage();
+    await flushReact();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    const input = container?.querySelector<HTMLInputElement>(
+      "[data-testid='filter-ext-input']"
+    );
+    expect(input).toBeTruthy();
+
+    // 不支持扫描的格式不写入配置
+    await act(async () => {
+      typeInto(input!, "jpg");
+    });
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>("[data-testid='filter-ext-add']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(LocalMusicPlugin.setScanFilterConfig).not.toHaveBeenCalled();
+
+    // 合法格式补点号后写入
+    await act(async () => {
+      typeInto(input!, "ogg");
+    });
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>("[data-testid='filter-ext-add']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(LocalMusicPlugin.setScanFilterConfig).toHaveBeenLastCalledWith({
+      minFileSizeKb: 1024,
+      excludedExtensions: [".m4s", ".ogg"],
+    });
+  });
+
+  it("removes an excluded extension via its tag", async () => {
+    vi.mocked(LocalMusicPlugin.getScanFilterConfig).mockResolvedValue({
+      success: true,
+      minFileSizeKb: 1024,
+      excludedExtensions: [".m4s", ".ogg"],
+    });
+
+    renderPage();
+    await flushReact();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>(
+          "[data-testid='filter-ext-remove-ogg']"
+        )
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(LocalMusicPlugin.setScanFilterConfig).toHaveBeenLastCalledWith({
+      minFileSizeKb: 1024,
+      excludedExtensions: [".m4s"],
+    });
+  });
+
+  it("saves scan filter before starting full scan", async () => {
+    renderPage();
+    await flushReact();
+
+    await act(async () => {
+      openScanDrawer();
+    });
+    await flushReact();
+
+    await act(async () => {
+      container
+        ?.querySelector<HTMLButtonElement>("[data-testid='confirm-full-scan']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(LocalMusicPlugin.setScanFilterConfig).toHaveBeenCalledWith({
+      minFileSizeKb: 1024,
+      excludedExtensions: [".m4s"],
+    });
+    expect(LocalMusicPlugin.scanAllStorage).toHaveBeenCalledTimes(1);
   });
 });

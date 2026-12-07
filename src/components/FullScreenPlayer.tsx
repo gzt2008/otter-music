@@ -48,6 +48,7 @@ import toast from "react-hot-toast";
 import { useCoverColors } from "@/hooks/useCoverColors";
 import { useConfirm } from "@/hooks/useConfirm";
 import { useLandscapeMode } from "@/hooks/useLandscapeMode";
+import { useKeepScreenOn } from "@/hooks/useKeepScreenOn";
 import { LandscapePlayer } from "@/components/LandscapePlayer";
 import {
   rgbToHsl,
@@ -367,6 +368,7 @@ export function FullScreenPlayer({
     playbackSpeed,
     sleepTimerIsActive,
     sleepTimerRemaining,
+    lyricKeepScreenOn,
     isPlaying,
     isLoading,
     isRepeat,
@@ -392,6 +394,7 @@ export function FullScreenPlayer({
       playbackSpeed: state.playbackSpeed,
       sleepTimerIsActive: state.sleepTimerIsActive,
       sleepTimerRemaining: state.sleepTimerRemaining,
+      lyricKeepScreenOn: state.lyricKeepScreenOn,
       isPlaying: state.isPlaying,
       isLoading: state.isLoading,
       isRepeat: state.isRepeat,
@@ -404,6 +407,10 @@ export function FullScreenPlayer({
       coverRadius: state.coverRadius,
     }))
   );
+
+  // 阅读歌词时保持屏幕常亮：竖屏歌词视图与横屏沉浸都走同一状态
+  // （横屏只从歌词视图进入，isFullScreen/showLyrics 在此期间仍为真）
+  useKeepScreenOn(isFullScreen && showLyrics && lyricKeepScreenOn);
 
   const currentTrack = queue[currentIndex] || null;
 

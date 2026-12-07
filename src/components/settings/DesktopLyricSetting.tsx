@@ -63,6 +63,8 @@ export function DesktopLyricSetting() {
     setDesktopLyricFontSize,
     desktopLyricColor,
     setDesktopLyricColor,
+    desktopLyricTranslationEnabled,
+    setDesktopLyricTranslationEnabled,
   } = useMusicStore(
     useShallow((state) => ({
       desktopLyricEnabled: state.desktopLyricEnabled,
@@ -71,6 +73,9 @@ export function DesktopLyricSetting() {
       setDesktopLyricFontSize: state.setDesktopLyricFontSize,
       desktopLyricColor: state.desktopLyricColor,
       setDesktopLyricColor: state.setDesktopLyricColor,
+      desktopLyricTranslationEnabled: state.desktopLyricTranslationEnabled,
+      setDesktopLyricTranslationEnabled:
+        state.setDesktopLyricTranslationEnabled,
     }))
   );
 
@@ -160,7 +165,7 @@ export function DesktopLyricSetting() {
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">字号</span>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {desktopLyricFontSize}px
+                  {desktopLyricFontSize}sp
                 </span>
               </div>
 
@@ -170,6 +175,21 @@ export function DesktopLyricSetting() {
                 min={12}
                 max={28}
                 step={1}
+              />
+            </div>
+
+            {/* 译文：有译文的音源（网易云 / QQ / 本地内嵌）在原文下方多显示一行 */}
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">显示翻译</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+                  仅有译文的歌曲生效
+                </p>
+              </div>
+
+              <Switch
+                checked={desktopLyricTranslationEnabled}
+                onCheckedChange={setDesktopLyricTranslationEnabled}
               />
             </div>
           </div>

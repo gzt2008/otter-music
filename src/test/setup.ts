@@ -15,11 +15,11 @@ if (!window.matchMedia) {
       dispatchEvent: () => false,
     }),
   });
+}
 
-  // Provide URL.createObjectURL / revokeObjectURL for jsdom 28 (not implemented)
-  if (!URL.createObjectURL) {
-    URL.createObjectURL = () =>
-      "blob:mock-" + Math.random().toString(36).slice(2);
-    URL.revokeObjectURL = () => {};
-  }
+// Provide URL.createObjectURL / revokeObjectURL for jsdom 28 (not implemented)
+if (!URL.createObjectURL) {
+  URL.createObjectURL = () =>
+    "blob:mock-" + Math.random().toString(36).slice(2);
+  URL.revokeObjectURL = () => {};
 }

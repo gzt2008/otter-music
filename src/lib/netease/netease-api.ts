@@ -315,10 +315,10 @@ export const getUserPlaylists = async (
   cookie: string = ""
 ): Promise<MarketPlaylist[]> => {
   const finalCookie = resolveRequestCookie(cookie);
-  const res = await cachedFetch<MarketPlaylist[]>(
-    `netease:v2:user-playlists:${userId}`,
-    async () => {
-      // 直连
+  const cacheKey = `netease:v2:user-playlists:${userId}`;
+  const fetchFn = async (): Promise<MarketPlaylist[] | null> => {
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
       const params = new URLSearchParams({
         uid: userId,
         limit: "1000",
@@ -335,10 +335,17 @@ export const getUserPlaylists = async (
       if (r.code !== 200)
         throw new Error(`NetEase user playlists error: ${r.code}`);
       return r.playlist.map(toMarketPlaylistFromUserPlaylist);
-    },
-    TTL_SHORT
-  );
-  return res ?? [];
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const res = await fetchLocalApi<{ playlist: UserPlaylist[]; code: number }>(
+      "/music-api/netease/user-playlists",
+      { userId, cookie: finalCookie }
+    );
+    if (res.code !== 200)
+      throw new Error(`NetEase user playlists error: ${res.code}`);
+    return (res.playlist || []).map(toMarketPlaylistFromUserPlaylist);
+  };
+  return (await cachedFetch(cacheKey, fetchFn, TTL_SHORT)) ?? [];
 };
 
 export const getRecommendPlaylists = async (
@@ -831,16 +838,26 @@ export const getPlaylists = (
   offset: number = 0,
   cookie: string = ""
 ) =>
-  cachedFetch(
+  cachedFetch<MarketPlaylist[] | null>(
     `netease:playlists:${cat}:${order}:${limit}:${offset}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<{ playlists: UserPlaylist[] }>(
-        `${BASE_URL}/weapi/playlist/list`,
-        { cat, order, limit, offset, total: true },
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<{ playlists: UserPlaylist[] }>(
+          `${BASE_URL}/weapi/playlist/list`,
+          { cat, order, limit, offset, total: true },
+          finalCookie
+        );
+        return res.data.playlists.map(toMarketPlaylistFromUserPlaylist);
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{ data: { playlists: UserPlaylist[] } }>(
+        "/music-api/netease/playlists",
+        { cat, order, limit, offset, cookie: finalCookie }
       );
-      return res.data.playlists.map(toMarketPlaylistFromUserPlaylist);
+      const d = res.data ?? res;
+      return (d.playlists || []).map(toMarketPlaylistFromUserPlaylist);
     },
     TTL_SHORT // 广场分类歌单变动较快
   );

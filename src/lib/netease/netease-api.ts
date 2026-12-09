@@ -252,19 +252,39 @@ export async function getSongUrl(
   const finalCookie = resolveRequestCookie(cookie);
   const level = LEVEL_MAP[br] || "standard";
 
-  return requestWeapi<{ data: { url: string; br: number; size: number }[] }>(
-    `${BASE_URL}/weapi/song/enhance/player/url/v1`,
-    { ids: `[${realId}]`, level, encodeType: "flac", csrf_token: "" },
-    finalCookie
-  );
+  if (IS_NATIVE) {
+    // 直连：原生 CapacitorHttp 无 CORS 限制
+    return requestWeapi<{ data: { url: string; br: number; size: number }[] }>(
+      `${BASE_URL}/weapi/song/enhance/player/url/v1`,
+      { ids: `[${realId}]`, level, encodeType: "flac", csrf_token: "" },
+      finalCookie
+    );
+  }
+  // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+  const res = await fetchLocalApi<
+    WrappedNeteaseResponse<{
+      data: { url: string; br: number; size: number }[];
+    }>
+  >("/music-api/netease/song-url", { id, br, cookie: finalCookie });
+  return {
+    data: (res.data ?? res) as {
+      data: { url: string; br: number; size: number }[];
+    },
+  };
 }
 
 export const getQrKey = async (): Promise<string> => {
-  const res = await requestWeapi<RawQrKeyData>(
-    `${BASE_URL}/weapi/login/qrcode/unikey`,
-    { type: 1 }
-  );
-  return res.data.unikey;
+  if (IS_NATIVE) {
+    // 直连：原生 CapacitorHttp 无 CORS 限制
+    const res = await requestWeapi<RawQrKeyData>(
+      `${BASE_URL}/weapi/login/qrcode/unikey`,
+      { type: 1 }
+    );
+    return res.data.unikey;
+  }
+  // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+  const res = await fetchLocalApi<string>("/music-api/netease/login/qr/key");
+  return res;
 };
 
 export const checkQrStatus = async (key: string): Promise<QrStatusResult> => {
@@ -355,13 +375,21 @@ export const getRecommendPlaylists = async (
   const res = await cachedFetch<MarketPlaylist[]>(
     `netease:v2:recommend:${finalCookie.slice(-16)}`,
     async () => {
-      // 直连
-      const r = await requestWeapi<{ result: RecommendPlaylist[] }>(
-        `${BASE_URL}/weapi/personalized/playlist`,
-        { limit: 20, total: true, n: 1000 },
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const r = await requestWeapi<{ result: RecommendPlaylist[] }>(
+          `${BASE_URL}/weapi/personalized/playlist`,
+          { limit: 20, total: true, n: 1000 },
+          finalCookie
+        );
+        return (r.data?.result || []).map(toMarketPlaylistFromRecommend);
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{ result: RecommendPlaylist[] }>(
+        "/music-api/netease/recommend",
+        { cookie: finalCookie }
       );
-      return (r.data?.result || []).map(toMarketPlaylistFromRecommend);
+      return (res.result || []).map(toMarketPlaylistFromRecommend);
     },
     TTL_SHORT
   );
@@ -442,22 +470,41 @@ async function getTracksDetail(trackIds: number[], cookie: string = "") {
   const result: SongDetail[] = [];
   for (let i = 0; i < trackIds.length; i += 500) {
     const batch = trackIds.slice(i, i + 500);
-    const res = await requestWeapi<{
-      songs: SongDetail[];
-      privileges: NeteasePrivilege[];
-    }>(
-      `${BASE_URL}/weapi/v3/song/detail`,
-      {
-        c: `[${batch.map((id) => `{"id":${id}}`).join(",")}]`,
-        ids: `[${batch.join(",")}]`,
-      },
-      cookie
-    );
+    const realCookie = resolveRequestCookie(cookie);
+    let songs: SongDetail[];
+    let privileges: NeteasePrivilege[];
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const res = await requestWeapi<{
+        songs: SongDetail[];
+        privileges: NeteasePrivilege[];
+      }>(
+        `${BASE_URL}/weapi/v3/song/detail`,
+        {
+          c: `[${batch.map((id) => `{"id":${id}}`).join(",")}]`,
+          ids: `[${batch.join(",")}]`,
+        },
+        realCookie
+      );
+      songs = res.data.songs;
+      privileges = res.data.privileges;
+    } else {
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{
+        songs: SongDetail[];
+        privileges: NeteasePrivilege[];
+      }>("/music-api/netease/song-detail", {
+        id: batch.join(","),
+        cookie: realCookie,
+      });
+      songs = res.songs;
+      privileges = res.privileges;
+    }
 
-    if (res.data.songs) {
-      const privMap = new Map(res.data.privileges?.map((p) => [p.id, p]));
+    if (songs) {
+      const privMap = new Map(privileges?.map((p) => [p.id, p]));
       result.push(
-        ...res.data.songs.map((song) => ({
+        ...songs.map((song) => ({
           ...song,
           privilege: privMap.get(Number(song.id)),
         }))
@@ -487,23 +534,35 @@ export async function search(
     limit: String(limit),
   });
 
-  const { data } = await crossFetch(`${BASE_URL}/api/search/pc`, {
-    method: "POST",
-    headers,
-    body: params.toString(),
-  });
-  return {
-    data: data as {
-      result: {
-        songs?: NeteaseSong[];
-        albums?: RawSearchAlbum[];
-        artists?: RawSearchArtist[];
-        songCount?: number;
-        hasMore?: boolean;
-      };
-      code: number;
-    },
+  let data: {
+    result: {
+      songs?: NeteaseSong[];
+      albums?: RawSearchAlbum[];
+      artists?: RawSearchArtist[];
+      songCount?: number;
+      hasMore?: boolean;
+    };
+    code: number;
   };
+  if (IS_NATIVE) {
+    // 直连：原生 CapacitorHttp 无 CORS 限制
+    const { data: d } = await crossFetch(`${BASE_URL}/api/search/pc`, {
+      method: "POST",
+      headers,
+      body: params.toString(),
+    });
+    data = d as typeof data;
+  } else {
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    data = await fetchLocalApi<typeof data>("/music-api/netease/search", {
+      keyword,
+      type,
+      page,
+      limit,
+      cookie: finalCookie,
+    });
+  }
+  return { data };
 }
 
 /** 网易云搜索：专辑（type=10）结果条目 */
@@ -576,21 +635,31 @@ export async function searchPlaylists(
 export const getLyric = (id: string, cookie: string = "") =>
   cachedFetch(
     `netease:lyric:${id.replace(/^(netrack_|ne_track_)/, "")}`,
-    (): Promise<
-      WrappedNeteaseResponse<{
-        lrc: { lyric: string };
-        tlyric: { lyric: string };
-      }>
-    > => {
+    async (): Promise<WrappedNeteaseResponse<{
+      lrc: { lyric: string };
+      tlyric: { lyric: string };
+    }> | null> => {
       const finalCookie = resolveRequestCookie(cookie);
-      return requestWeapi<{
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        return requestWeapi<{
+          lrc: { lyric: string };
+          tlyric: { lyric: string };
+        }>(
+          `${BASE_URL}/weapi/song/lyric`,
+          { id: id.replace(/^(netrack_|ne_track_)/, ""), lv: -1, tv: -1 },
+          finalCookie
+        );
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{
         lrc: { lyric: string };
         tlyric: { lyric: string };
-      }>(
-        `${BASE_URL}/weapi/song/lyric`,
-        { id: id.replace(/^(netrack_|ne_track_)/, ""), lv: -1, tv: -1 },
-        finalCookie
-      );
+      }>("/music-api/netease/lyric", { id, cookie: finalCookie });
+      return { data: res } as WrappedNeteaseResponse<{
+        lrc: { lyric: string };
+        tlyric: { lyric: string };
+      }>;
     },
     TTL_LONG // 歌词极少变动，使用长缓存
   );
@@ -617,12 +686,21 @@ export const getToplist = async (
   const res = await cachedFetch<MarketPlaylist[]>(
     `netease:v2:toplist:${finalCookie.slice(-16)}`,
     async () => {
-      const r = await requestWeapi<{ list: Toplist[] }>(
-        `${BASE_URL}/weapi/toplist/detail`,
-        {},
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const r = await requestWeapi<{ list: Toplist[] }>(
+          `${BASE_URL}/weapi/toplist/detail`,
+          {},
+          finalCookie
+        );
+        return r.data.list.map(toMarketPlaylistFromToplist);
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{ list: Toplist[] }>(
+        "/music-api/netease/toplist",
+        { cookie: finalCookie }
       );
-      return r.data.list.map(toMarketPlaylistFromToplist);
+      return (res.list || []).map(toMarketPlaylistFromToplist);
     },
     TTL_SHORT
   );
@@ -634,12 +712,21 @@ export const getAlbum = (id: string, cookie: string = "") =>
     `netease:album:${id.replace(/^(nealbum_|ne_album_)/, "")}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<AlbumDetail>(
-        `${BASE_URL}/weapi/v1/album/${id.replace(/^(nealbum_|ne_album_)/, "")}`,
-        {},
-        finalCookie
-      );
-      return res.data;
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<AlbumDetail>(
+          `${BASE_URL}/weapi/v1/album/${id.replace(/^(nealbum_|ne_album_)/, "")}`,
+          {},
+          finalCookie
+        );
+        return res.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<AlbumDetail>("/music-api/netease/album", {
+        id,
+        cookie: finalCookie,
+      });
+      return res;
     },
     TTL_LONG // 专辑发布后信息基本固定
   );
@@ -650,10 +737,19 @@ export const getAlbumDynamicDetail = async (
 ): Promise<AlbumDynamicDetail | null> => {
   try {
     const finalCookie = resolveRequestCookie(cookie);
-    const res = await requestWeapi<AlbumDynamicDetail>(
-      `${BASE_URL}/weapi/album/detail/dynamic`,
-      { id: id.replace(/^(nealbum_|ne_album_)/, "") },
-      finalCookie
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const res = await requestWeapi<AlbumDynamicDetail>(
+        `${BASE_URL}/weapi/album/detail/dynamic`,
+        { id: id.replace(/^(nealbum_|ne_album_)/, "") },
+        finalCookie
+      );
+      return res.data;
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const res = await fetchLocalApi<{ data: AlbumDynamicDetail }>(
+      "/music-api/netease/album/dynamic",
+      { id, cookie: finalCookie }
     );
     return res.data;
   } catch (e) {
@@ -671,12 +767,21 @@ export const getArtist = (id: string, cookie: string = "") =>
     `netease:artist:${id.replace(/^(neartist_|ne_artist_)/, "")}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<ArtistDetail>(
-        `${BASE_URL}/weapi/v1/artist/${id.replace(/^(neartist_|ne_artist_)/, "")}`,
-        {},
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<ArtistDetail>(
+          `${BASE_URL}/weapi/v1/artist/${id.replace(/^(neartist_|ne_artist_)/, "")}`,
+          {},
+          finalCookie
+        );
+        return res.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<ArtistDetail>(
+        "/music-api/netease/artist",
+        { id, cookie: finalCookie }
       );
-      return res.data;
+      return res;
     },
     TTL_LONG // 歌手基础信息低频变动
   );
@@ -687,10 +792,19 @@ export const getArtistDynamicDetail = async (
 ): Promise<Record<string, unknown> | null> => {
   try {
     const finalCookie = resolveRequestCookie(cookie);
-    const res = await requestWeapi<any>(
-      `${BASE_URL}/weapi/artist/detail/dynamic`,
-      { id: id.replace(/^(neartist_|ne_artist_)/, "") },
-      finalCookie
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const res = await requestWeapi<Record<string, unknown>>(
+        `${BASE_URL}/weapi/artist/detail/dynamic`,
+        { id: id.replace(/^(neartist_|ne_artist_)/, "") },
+        finalCookie
+      );
+      return res.data;
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const res = await fetchLocalApi<{ data: Record<string, unknown> }>(
+      "/music-api/netease/artist/dynamic",
+      { id, cookie: finalCookie }
     );
     return res.data;
   } catch (e) {
@@ -714,22 +828,38 @@ export const getArtistSongs = (
     `netease:artist-songs:${id.replace(/^(neartist_|ne_artist_)/, "")}:${limit}:${offset}:${order}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<{
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<{
+          songs: SongDetail[];
+          total: number;
+          more: boolean;
+        }>(
+          `${BASE_URL}/weapi/v1/artist/songs`,
+          {
+            id: id.replace(/^(neartist_|ne_artist_)/, ""),
+            limit,
+            offset,
+            order,
+            total: true,
+          },
+          finalCookie
+        );
+        return res.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{
         songs: SongDetail[];
         total: number;
         more: boolean;
-      }>(
-        `${BASE_URL}/weapi/v1/artist/songs`,
-        {
-          id: id.replace(/^(neartist_|ne_artist_)/, ""),
-          limit,
-          offset,
-          order,
-          total: true,
-        },
-        finalCookie
-      );
-      return res.data;
+      }>("/music-api/netease/artist/songs", {
+        id,
+        limit,
+        offset,
+        order,
+        cookie: finalCookie,
+      });
+      return res;
     },
     TTL_MEDIUM
   );
@@ -744,15 +874,29 @@ export const getArtistAlbums = (
     `netease:artist-albums:${id.replace(/^(neartist_|ne_artist_)/, "")}:${limit}:${offset}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<{
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<{
+          hotAlbums: ArtistAlbum[];
+          more: boolean;
+        }>(
+          `${BASE_URL}/weapi/artist/albums/${id.replace(/^(neartist_|ne_artist_)/, "")}`,
+          { limit, offset, total: true },
+          finalCookie
+        );
+        return res.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{
         hotAlbums: ArtistAlbum[];
         more: boolean;
-      }>(
-        `${BASE_URL}/weapi/artist/albums/${id.replace(/^(neartist_|ne_artist_)/, "")}`,
-        { limit, offset, total: true },
-        finalCookie
-      );
-      return res.data;
+      }>("/music-api/netease/artist/albums", {
+        id,
+        limit,
+        offset,
+        cookie: finalCookie,
+      });
+      return res;
     },
     TTL_MEDIUM
   );
@@ -764,13 +908,21 @@ export const getSubscribedAlbums = async (
 ): Promise<ArtistAlbum[]> => {
   try {
     const finalCookie = resolveRequestCookie(cookie);
-    const r = await requestWeapi<{ data: ArtistAlbum[]; count: number }>(
-      `${BASE_URL}/weapi/album/sublist`,
-      { limit, offset, total: true },
-      finalCookie
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const r = await requestWeapi<{ data: ArtistAlbum[]; count: number }>(
+        `${BASE_URL}/weapi/album/sublist`,
+        { limit, offset, total: true },
+        finalCookie
+      );
+      return r.data.data ?? [];
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const r = await fetchLocalApi<{ data: { list: ArtistAlbum[] } }>(
+      "/music-api/netease/album/sublist",
+      { limit, offset, cookie: finalCookie }
     );
-
-    return r.data.data ?? [];
+    return r.data?.list ?? [];
   } catch (e) {
     logger.warn(
       "NetEase",
@@ -788,13 +940,21 @@ export const getSubscribedArtists = async (
 ): Promise<ArtistItem[]> => {
   try {
     const finalCookie = resolveRequestCookie(cookie);
-    const r = await requestWeapi<{ data: ArtistItem[]; count: number }>(
-      `${BASE_URL}/weapi/artist/sublist`,
-      { limit, offset, total: true },
-      finalCookie
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const r = await requestWeapi<{ data: ArtistItem[]; count: number }>(
+        `${BASE_URL}/weapi/artist/sublist`,
+        { limit, offset, total: true },
+        finalCookie
+      );
+      return r.data.data ?? [];
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const r = await fetchLocalApi<{ data: { list: ArtistItem[] } }>(
+      "/music-api/netease/artist/sublist",
+      { limit, offset, cookie: finalCookie }
     );
-
-    return r.data.data ?? [];
+    return r.data?.list ?? [];
   } catch (e) {
     logger.warn(
       "NetEase",
@@ -813,11 +973,23 @@ export const toggleSubArtist = async (
   const finalCookie = resolveRequestCookie(cookie);
   const realId = id.replace(/^(neartist_|ne_artist_)/, "");
   const action = shouldSub ? "sub" : "unsub";
-  return requestWeapi<{ code: number; message?: string }>(
-    `${BASE_URL}/weapi/artist/${action}`,
-    { artistId: realId, artistIds: [realId] }, // !  TODO:当前收藏歌手会报 250 系统错误, 暂时无法使用
-    finalCookie
+  if (IS_NATIVE) {
+    // 直连：原生 CapacitorHttp 无 CORS 限制
+    return requestWeapi<{ code: number; message?: string }>(
+      `${BASE_URL}/weapi/artist/${action}`,
+      { artistId: realId, artistIds: [realId] }, // !  TODO:当前收藏歌手会报 250 系统错误, 暂时无法使用
+      finalCookie
+    );
+  }
+  // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+  const res = await fetchLocalApi<{ code: number; message?: string }>(
+    "/music-api/netease/artist/sub",
+    { id, shouldSub, cookie: finalCookie }
   );
+  return { data: res } as WrappedNeteaseResponse<{
+    code: number;
+    message?: string;
+  }>;
 };
 
 export const toggleSubAlbum = async (
@@ -828,11 +1000,23 @@ export const toggleSubAlbum = async (
   const finalCookie = resolveRequestCookie(cookie);
   const realId = id.replace(/^(nealbum_|ne_album_)/, "");
   const action = shouldSub ? "sub" : "unsub";
-  return requestWeapi<{ code: number; message?: string }>(
-    `${BASE_URL}/weapi/album/${action}`,
-    { id: realId, t: shouldSub ? 1 : 0 },
-    finalCookie
+  if (IS_NATIVE) {
+    // 直连：原生 CapacitorHttp 无 CORS 限制
+    return requestWeapi<{ code: number; message?: string }>(
+      `${BASE_URL}/weapi/album/${action}`,
+      { id: realId, t: shouldSub ? 1 : 0 },
+      finalCookie
+    );
+  }
+  // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+  const res = await fetchLocalApi<{ code: number; message?: string }>(
+    "/music-api/netease/album/sub",
+    { id, shouldSub, cookie: finalCookie }
   );
+  return { data: res } as WrappedNeteaseResponse<{
+    code: number;
+    message?: string;
+  }>;
 };
 
 export const toggleSubPlaylist = async (
@@ -842,11 +1026,22 @@ export const toggleSubPlaylist = async (
 ) => {
   const finalCookie = resolveRequestCookie(cookie);
   const realId = id.replace(/^(neplaylist_|ne_playlist_)/, "");
-  return requestWeapi<{ code: number; message?: string }>(
-    `${BASE_URL}/weapi/playlist/subscribe`,
-    { id: realId, t: shouldSub ? 1 : 2 },
-    finalCookie
+  if (IS_NATIVE) {
+    return requestWeapi<{ code: number; message?: string }>(
+      `${BASE_URL}/weapi/playlist/subscribe`,
+      { id: realId, t: shouldSub ? 1 : 2 },
+      finalCookie
+    );
+  }
+  // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+  const res = await fetchLocalApi<{ code: number; message?: string }>(
+    "/music-api/netease/playlist/sub",
+    { id, shouldSub, cookie: finalCookie }
   );
+  return { data: res } as WrappedNeteaseResponse<{
+    code: number;
+    message?: string;
+  }>;
 };
 
 export const getPlaylists = (
@@ -885,12 +1080,21 @@ export const searchSuggest = (keyword: string, cookie: string = "") =>
     `netease:suggest:${keyword}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<{ result: SearchSuggestResult }>(
-        `${BASE_URL}/weapi/search/suggest/web`,
-        { s: keyword },
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<{ result: SearchSuggestResult }>(
+          `${BASE_URL}/weapi/search/suggest/web`,
+          { s: keyword },
+          finalCookie
+        );
+        return res.data?.result || {};
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{ result: SearchSuggestResult }>(
+        "/music-api/netease/search/suggest",
+        { keyword, cookie: finalCookie }
       );
-      return res.data?.result || {};
+      return res.result || {};
     },
     TTL_SHORT
   );
@@ -901,18 +1105,27 @@ export const getHotComments = (
   offset: number = 0,
   cookie: string = ""
 ) =>
-  cachedFetch<NeteaseCommentResult>(
+  cachedFetch<NeteaseCommentResult | null>(
     `netease:comments:hot:${id.replace(/^(netrack_|ne_track_)/, "")}:${limit}:${offset}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
       const realId = id.replace(/^(netrack_|ne_track_)/, "");
       const rid = `R_SO_4_${realId}`;
-      const res = await requestWeapi<NeteaseCommentResult>(
-        `${BASE_URL}/weapi/v1/resource/hotcomments/${rid}`,
-        { rid, limit, offset, beforeTime: 0 },
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<NeteaseCommentResult>(
+          `${BASE_URL}/weapi/v1/resource/hotcomments/${rid}`,
+          { rid, limit, offset, beforeTime: 0 },
+          finalCookie
+        );
+        return res.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<NeteaseCommentResult>(
+        "/music-api/netease/comments/hot",
+        { rid, limit, offset, cookie: finalCookie }
       );
-      return res.data;
+      return res;
     },
     TTL_SHORT
   );
@@ -925,24 +1138,39 @@ export const getNewComments = (
   cursor: string | number = 0,
   cookie: string = ""
 ) =>
-  cachedFetch<NeteaseNewCommentResult["data"]>(
+  cachedFetch<NeteaseNewCommentResult["data"] | null>(
     `netease:comments:new:${id.replace(/^(netrack_|ne_track_)/, "")}:${sortType}:${pageNo}:${cursor}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
       const realId = id.replace(/^(netrack_|ne_track_)/, "");
-      const res = await requestWeapi<NeteaseNewCommentResult>(
-        `${BASE_URL}/weapi/comment/new`,
-        {
-          type: 0, // 0: 歌曲
-          id: realId,
-          sortType,
-          cursor,
-          pageSize,
-          pageNo,
-        },
-        finalCookie
-      );
-      return res.data?.data;
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<NeteaseNewCommentResult>(
+          `${BASE_URL}/weapi/comment/new`,
+          {
+            type: 0, // 0: 歌曲
+            id: realId,
+            sortType,
+            cursor,
+            pageSize,
+            pageNo,
+          },
+          finalCookie
+        );
+        return res.data?.data;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<{
+        data: NeteaseNewCommentResult["data"];
+      }>("/music-api/netease/comments/new", {
+        id: realId,
+        sortType,
+        cursor,
+        pageSize,
+        pageNo,
+        cookie: finalCookie,
+      });
+      return res.data;
     },
     TTL_SHORT
   );

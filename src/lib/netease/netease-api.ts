@@ -370,29 +370,38 @@ export const getRecommendPlaylists = async (
 
 export const getPlaylistDetail = (playlistId: string, cookie: string = "") => {
   const realId = playlistId.replace(/^(neplaylist_|ne_playlist_)/, "");
-  return cachedFetch<PlaylistDetail>(
+  return cachedFetch<PlaylistDetail | null>(
     `netease:playlist:${playlistId}`,
     async () => {
       const finalCookie = resolveRequestCookie(cookie);
-      const res = await requestWeapi<{
-        playlist: PlaylistDetail & { trackIds: { id: number }[] };
-      }>(
-        `${BASE_URL}/weapi/v3/playlist/detail`,
-        {
-          id: realId,
-          offset: 0,
-          total: true,
-          limit: 1000,
-          n: 1000,
-          csrf_token: "",
-        },
-        finalCookie
+      if (IS_NATIVE) {
+        // 直连：原生 CapacitorHttp 无 CORS 限制
+        const res = await requestWeapi<{
+          playlist: PlaylistDetail & { trackIds: { id: number }[] };
+        }>(
+          `${BASE_URL}/weapi/v3/playlist/detail`,
+          {
+            id: realId,
+            offset: 0,
+            total: true,
+            limit: 1000,
+            n: 1000,
+            csrf_token: "",
+          },
+          finalCookie
+        );
+        const tracks = await getTracksDetail(
+          res.data.playlist.trackIds.map((t: { id: number }) => t.id),
+          finalCookie
+        );
+        return { ...res.data.playlist, tracks } as PlaylistDetail;
+      }
+      // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+      const res = await fetchLocalApi<PlaylistDetail>(
+        "/music-api/netease/playlist",
+        { playlistId, cookie: finalCookie }
       );
-      const tracks = await getTracksDetail(
-        res.data.playlist.trackIds.map((t: { id: number }) => t.id),
-        finalCookie
-      );
-      return { ...res.data.playlist, tracks } as PlaylistDetail;
+      return res as PlaylistDetail;
     },
     TTL_SHORT
   );
@@ -404,10 +413,19 @@ export const getPlaylistDynamicDetail = async (
 ): Promise<PlaylistDynamicDetail | null> => {
   try {
     const finalCookie = resolveRequestCookie(cookie);
-    const res = await requestWeapi<PlaylistDynamicDetail>(
-      `${BASE_URL}/weapi/playlist/detail/dynamic`,
-      { id: id.replace(/^(neplaylist_|ne_playlist_)/, "") },
-      finalCookie
+    if (IS_NATIVE) {
+      // 直连：原生 CapacitorHttp 无 CORS 限制
+      const res = await requestWeapi<PlaylistDynamicDetail>(
+        `${BASE_URL}/weapi/playlist/detail/dynamic`,
+        { id: id.replace(/^(neplaylist_|ne_playlist_)/, "") },
+        finalCookie
+      );
+      return res.data;
+    }
+    // Web 端走 functions 代理（直连 music.163.com 会被 CORS 拦截）
+    const res = await fetchLocalApi<{ data: PlaylistDynamicDetail }>(
+      "/music-api/netease/playlist/dynamic",
+      { id, cookie: finalCookie }
     );
     return res.data;
   } catch (e) {
